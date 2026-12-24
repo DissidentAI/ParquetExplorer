@@ -8,7 +8,8 @@ import threading
 import time
 
 from PySide6.QtCore import Qt, QTimer, QSize
-from PySide6.QtGui import QKeySequence, QShortcut, QColor, QFont
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut, QColor, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QFileDialog, QInputDialog, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QListWidget, QListWidgetItem, QLineEdit,
@@ -22,6 +23,7 @@ from hub import Source, list_dataset
 
 EXAMPLE = "DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA"
 LIMIT = 100
+SUPPORT_URL = "https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876"
 
 
 def size(n):
@@ -253,8 +255,15 @@ class Window(QMainWindow):
         box.addWidget(self.fields, 1)
         self.apply = button("  Apply columns", self.apply_fields, "", "filter", "#7bf0d0")
         box.addWidget(self.apply)
-        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.0.0", "note")))
+        self.coffee = button(" Buy me a coffee", self.open_support, "coffee", "coffee", "#15191e")
+        self.coffee.setToolTip("View donation addresses on GitHub Gist")
+        box.addWidget(self.coffee)
+        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.0.1", "note")))
         return panel
+
+    def open_support(self):
+        if not QDesktopServices.openUrl(QUrl(SUPPORT_URL)):
+            self.error("Open this link in your browser to support the project:\n" + SUPPORT_URL)
 
     def toggle(self, item):
         item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)

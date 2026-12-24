@@ -4,6 +4,9 @@ from PySide6.QtGui import QIcon, QPainter, QPen, QPixmap, QColor, QPolygonF, QFo
 from PySide6.QtWidgets import QStyledItemDelegate, QStyle
 
 ICONS = {
+    "coffee": [[(3,8),(17,8),(17,18),(15,21),(5,21),(3,18),(3,8)],
+               [(17,9),(20,9),(22,11),(22,14),(20,16),(17,16)],
+               [(6,2),(6,5)],[(10,2),(10,5)],[(14,2),(14,5)]],
     "open": [[(2,18),(2,5),(9,5),(11,8),(21,8),(21,11)],[(2,19),(5,11),(23,11),(20,19),(2,19)]],
     "cloud": [[(6,18),(4,18),(2,16),(2,12),(5,10),(6,10),(7,6),(10,4),(14,4),(17,6),(18,10),(20,10),(22,12),(22,16),(20,18),(18,18)],[(12,12),(12,21)],[(8,17),(12,21),(16,17)]],
     "save": [[(12,2),(12,15)],[(7,10),(12,15),(17,10)],[(3,15),(3,21),(21,21),(21,15)]],
@@ -127,6 +130,8 @@ QPushButton#plus {background:#e2f5f0; border-color:#bbe4d9; color:#116b60;}
 QPushButton#plus:hover {background:#c9efe6;}
 #side QPushButton {background:#1e304a; color:#edf5ff; border:1px solid #30435e; text-align:left; padding:2px 14px;}
 #side QPushButton:hover {background:#2c4363;}
+#side QPushButton#coffee {background:#ffdd00; color:#15191e; border:none; font-weight:700; text-align:center; min-height:40px;}
+#side QPushButton#coffee:hover {background:#ffea61;}
 #side QPushButton#link {background:transparent; border:none; color:#54dfc2; padding:0; font-size:12px;}
 #side QLineEdit {color:white; background:#192a43; border:1px solid #30435e; min-height:32px; font-size:13px;}
 QLineEdit:focus,QComboBox:focus {border:1px solid #139787;}

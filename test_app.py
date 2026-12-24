@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from PySide6.QtTest import QTest
 
@@ -83,6 +84,11 @@ class WindowTest(unittest.TestCase):
         try:
             wait()
             self.assertEqual(window.table.rowCount(),100)
+            with patch("app.QDesktopServices.openUrl", return_value=True) as launch:
+                window.coffee.click()
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0].toString(),
+                                 "https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876")
             window.next.click()
             wait()
             self.assertEqual(window.page.offset,100)
