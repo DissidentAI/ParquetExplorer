@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, macos-15-intel, ubuntu-22.04]
+        os: [windows-latest, macos-26, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -47,6 +47,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(cat VERSION)
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$version already exists. Keeping existing assets."
+            exit 0
+          fi
           cd packages
           test -s ParquetExplorer-Windows-x64.zip
           test -s ParquetExplorer-macOS-x64.zip
