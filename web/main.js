@@ -1,9 +1,9 @@
 import * as duck from "@duckdb/duckdb-wasm";
 import initSqlJs from "sql.js";
-import {createIcons, Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
+import {createIcons, Share2, Copy, Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
         Table2, CodeXml, ListTree, Plus, ChevronLeft, ChevronRight} from "lucide";
 
-createIcons({icons:{Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
+createIcons({icons:{Share2, Copy, Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
                    Table2, CodeXml, ListTree, Plus, ChevronLeft, ChevronRight}});
 
 const $ = id => document.getElementById(id);
@@ -156,7 +156,46 @@ function columns() {
   $("op").selectedIndex=0;
   $("value").disabled=false;
 }
-async function load(view,title,origin,detail,handles=[]) {
+const sharing=$("sharing");
+const labels={"copy-badge":"Copy badge Markdown",share:"Share"};
+const timers={};
+function resetAction(id) {
+  clearTimeout(timers[id]);
+  $(id).querySelector("span").textContent=labels[id];
+}
+async function shareDataset(id) {
+  const active=source;
+  if (!active?.repo) return;
+  const url="https://dissidentai.github.io/ParquetExplorer/?dataset="+active.repo;
+  const share=id==="share";
+  const value=share ? url : "[![Open in ParquetExplorer](https://img.shields.io/badge/Open_in_ParquetExplorer-087E70?style=for-the-badge&logo=duckdb&logoColor=white)]("+url+")";
+  if (share && navigator.share) {
+    try {
+      await navigator.share({title:active.repo+" · ParquetExplorer",url});
+      return;
+    } catch (error) {
+      if (error.name==="AbortError" || source!==active) return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    if (source!==active) return;
+    resetAction(id);
+    $(id).querySelector("span").textContent=share?"Link copied!":"Badge copied!";
+    timers[id]=setTimeout(()=>resetAction(id),2200);
+  } catch {
+    if (source!==active) return;
+    const dialog=$("badge-fallback");
+    dialog.querySelector("h3").textContent=share?"Share dataset":labels[id];
+    dialog.querySelector("p").textContent=share?"Copy the selected link to share this dataset.":"Copy the selected Markdown for your dataset README.";
+    $("badge-text").value=value;
+    dialog.showModal();
+    $("badge-text").select();
+  }
+}
+for (const id of Object.keys(labels)) $(id).onclick=()=>shareDataset(id);
+
+async function load(view,title,origin,detail,handles=[],repo=null) {
   await conn.query("BEGIN TRANSACTION");
   try {
     await conn.query("CREATE OR REPLACE VIEW data AS "+view);
@@ -165,7 +204,7 @@ async function load(view,title,origin,detail,handles=[]) {
     const result=await read(BASE);
     await conn.query("COMMIT");
     const previous=source?.handles||[];
-    source={schema,count,handles};
+    source={schema,count,handles,repo};
     page=result;
     order=null;
     for (const handle of previous) await db.dropFile(handle).catch(()=>{});
@@ -175,6 +214,10 @@ async function load(view,title,origin,detail,handles=[]) {
     throw e;
   }
   $("origin").textContent=origin;
+  for (const id of Object.keys(labels)) resetAction(id);
+  sharing.hidden=!repo;
+  $("copy-badge").title=repo ? "Copy the README badge for "+repo : "";
+  $("share").title=repo ? "Share "+repo+" or copy its link" : "";
   $("title").textContent=$("current").textContent=title;
   $("title").title=$("current").title=title;
   $("info").textContent=fmt(source.count)+" rows   ·   "+source.schema.length+" columns   ·   "+detail;
@@ -202,7 +245,7 @@ async function openFiles(items,remote=false) {
   const view="SELECT * FROM read_parquet(["+handles.map(literal).join(",")+"], union_by_name=true, hive_partitioning=false)";
   const title=items.length>1 ? items.length+" files" : items[0].name.split("/").pop();
   const detail=size(items.reduce((sum,f)=>sum+f.size,0));
-  await load(view,title,remote?"Hugging Face":"Local",detail,handles);
+  await load(view,title,remote?"Hugging Face":"Local",detail,handles,remote?items[0].repo:null);
 }
 function panel(on) {
   document.querySelector("aside").classList.toggle("expanded",on);
@@ -292,7 +335,7 @@ async function discover() {
       if (f.type!=="file"||!/\.(parquet|pq)$/i.test(f.path)) continue;
       if(prefix && f.path!==prefix && !f.path.startsWith(prefix+"/")) continue;
       const encoded=f.path.split("/").map(encodeURIComponent).join("/");
-      list.push({name:f.path,size:f.size,url:"https://huggingface.co/datasets/"+repo+"/resolve/"+sha+"/"+encoded});
+      list.push({repo,name:f.path,size:f.size,url:"https://huggingface.co/datasets/"+repo+"/resolve/"+sha+"/"+encoded});
     }
     url=r.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
   }

@@ -45,6 +45,14 @@ h3{font-size:21px}
 .primary:hover{background:#086a5f}
 #export,#reset,#range{margin-left:auto}
 #info,footer{color:var(--muted);font-size:13px}
+.metadata{flex-wrap:wrap;justify-content:space-between}
+#sharing{flex-wrap:wrap}
+#sharing button{font-size:13px;min-height:33px;color:#087364;gap:7px;border-color:#b9dfd7}
+#sharing button:hover{background:#e2f5f0}
+#sharing #share{background:#087e70;color:white;border:0}
+#sharing #share:hover{background:#086a5f}
+#sharing svg{width:15px;height:15px}
+#badge-text{width:100%;padding:10px;font:13px/1.5 monospace}
 nav{border-bottom:1px solid var(--line)}
 nav button:not(#reset){background:transparent;color:#64758c;border:none;border-bottom:3px solid transparent;border-radius:0;height:44px}
 nav button[aria-pressed=true]:not(#reset){color:#057966;border-bottom-color:#0a9980}

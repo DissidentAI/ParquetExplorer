@@ -16,6 +16,8 @@ On phones, tap **Columns** to edit the selection and swipe horizontally in the t
 
 ## Add a badge to your Hugging Face dataset
 
+Open a public dataset in ParquetExplorer Web and click **Copy badge Markdown**. Paste the result into your dataset README. **Share** opens your device’s share menu or copies the dataset link. Both buttons link to the dataset and omit your filters, SQL and file selection.
+
 Let readers open your public Parquet dataset directly in their browser. Try the badge below with the [OHLCV market dataset](https://huggingface.co/datasets/DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA).
 
 [![Open in ParquetExplorer](https://img.shields.io/badge/Open_in_ParquetExplorer-087E70?style=for-the-badge&logo=duckdb&logoColor=white)](https://dissidentai.github.io/ParquetExplorer/?dataset=DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA)
