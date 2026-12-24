@@ -6,12 +6,15 @@ on:
     paths: ['.github/workflows/release.yml', 'VERSION']
 permissions:
   contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-26, macos-15-intel, ubuntu-22.04]
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -57,4 +60,4 @@ jobs:
           test -s ParquetExplorer-macOS-arm64.zip
           test -s ParquetExplorer-Linux-x64.tar.gz
           sha256sum ParquetExplorer-* > SHA256SUMS.txt
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ParquetExplorer $version" --notes "Open local Parquet files or public Hugging Face datasets, filter rows, run SQL and export full results. Extract the entire archive before launching. Builds have no publisher signature or Apple notarization. See the README for platform instructions." ParquetExplorer-* SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ParquetExplorer $version" --notes "Select all matching Parquet files, share a Hugging Face dataset, or copy a README badge. Explore large selections with an early preview, background queries and cancellation. Extract the entire archive before launching. Builds have no publisher signature or Apple notarization. See the README for platform instructions." ParquetExplorer-* SHA256SUMS.txt
