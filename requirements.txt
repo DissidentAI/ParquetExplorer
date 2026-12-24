@@ -1,5 +1,0 @@
-duckdb==1.5.4
-fsspec==2026.9.0
-PySide6-Essentials==6.11.1
-requests==2.34.2
-pytz==2026.6
