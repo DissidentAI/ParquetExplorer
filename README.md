@@ -14,6 +14,20 @@ Explore local Parquet files and public Hugging Face datasets [in your browser](h
 
 On phones, tap **Columns** to edit the selection and swipe horizontally in the table to see additional fields. Web exports use browser memory, and SQLite exports store non-null values as text. Use the desktop edition for large exports, offline use, query cancellation or remote servers that restrict browser access.
 
+## Add a badge to your Hugging Face dataset
+
+Let readers open your public Parquet dataset directly in their browser. Try the badge below with the [OHLCV market dataset](https://huggingface.co/datasets/DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA).
+
+[![Open in ParquetExplorer](https://img.shields.io/badge/Open_in_ParquetExplorer-087E70?style=for-the-badge&logo=duckdb&logoColor=white)](https://dissidentai.github.io/ParquetExplorer/?dataset=DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA)
+
+Copy this line into your dataset’s `README.md` below the YAML metadata and title. Replace `YOUR_USERNAME/YOUR_DATASET` with your Hugging Face dataset ID, including the user or organization name.
+
+```markdown
+[![Open in ParquetExplorer](https://img.shields.io/badge/Open_in_ParquetExplorer-087E70?style=for-the-badge&logo=duckdb&logoColor=white)](https://dissidentai.github.io/ParquetExplorer/?dataset=YOUR_USERNAME/YOUR_DATASET)
+```
+
+ParquetExplorer previews the last Parquet file in alphabetical order. Readers can select other files with the **Hugging Face** button.
+
 ## Download
 
 Pick an archive from [GitHub Releases](https://github.com/DissidentAI/ParquetExplorer/releases/latest) and extract it completely. Python is bundled.
