@@ -1,0 +1,46 @@
+name: Publish tested desktop packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/desktop-packages.json']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Collect matching release artifacts
+        run: |
+          version=$(cat VERSION)
+          test "$(jq -r .version .github/desktop-packages.json)" = "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          native=$(jq -r .native .github/desktop-packages.json)
+          universal=$(jq -r .universal .github/desktop-packages.json)
+          for run in "$native" "$universal"; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq 'select(.event=="push" and .head_branch=="main") | .head_sha')
+            test -n "$sha"
+            git diff --exit-code "$sha" HEAD -- app.py grid.py hub.py session.py engine.py design.py VERSION requirements.txt
+          done
+          mkdir packages
+          for platform in windows-latest ubuntu-22.04 macos-15-intel; do
+            gh run download "$native" --name "package-$platform" --dir packages
+          done
+          gh run download "$universal" --name macOS-universal --dir packages
+      - name: Publish with checksums
+        run: |
+          cd packages
+          test -s ParquetExplorer-Windows-x64.zip
+          test -s ParquetExplorer-Linux-x64.tar.gz
+          test -s ParquetExplorer-macOS-x64.zip
+          test -s ParquetExplorer-macOS-universal2.zip
+          sha256sum ParquetExplorer-* > SHA256SUMS.txt
+          if ! gh release view v"$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v"$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "ParquetExplorer $VERSION" --notes "Select all or just matching files, copy badge Markdown, and share the open Hugging Face dataset. Large selections now have an early preview, background processing, cancellation and recovery. The macOS universal2 archive includes Apple silicon and Intel binaries. This package was tested on Intel, with both binary architectures verified. Extract the complete archive. No publisher signature or Apple notarization." ParquetExplorer-* SHA256SUMS.txt
+          fi

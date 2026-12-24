@@ -37,7 +37,7 @@ Pick an archive from [GitHub Releases](https://github.com/DissidentAI/ParquetExp
 | Platform | Archive | Launch |
 | --- | --- | --- |
 | Windows x64 | `ParquetExplorer-Windows-x64.zip` | Open `ParquetExplorer.exe` inside the extracted folder. Keep `_internal` beside it. |
-| macOS 13+ on Apple silicon | `ParquetExplorer-macOS-arm64.zip` | Move `ParquetExplorer.app` to Applications and open it. |
+| macOS 13+ on Apple silicon | `ParquetExplorer-macOS-universal2.zip` (or `arm64` when available) | Move `ParquetExplorer.app` to Applications and open it. The universal build also runs on Intel. |
 | macOS 13+ on Intel | `ParquetExplorer-macOS-x64.zip` | Move `ParquetExplorer.app` to Applications and open it. |
 | Linux x64 | `ParquetExplorer-Linux-x64.tar.gz` | Extract with `tar -xzf ParquetExplorer-Linux-x64.tar.gz`, then run `./ParquetExplorer/ParquetExplorer`. |
 
