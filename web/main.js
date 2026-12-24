@@ -268,38 +268,39 @@ $("choices").onchange=count;
 $("find").oninput=choices;
 $("discover").onsubmit=e=>{
   e.preventDefault();
-  task("Finding files…",async()=>{
-    $("results").hidden=true;
-    const raw=$("dataset").value.trim().replace(/\/+$/,"");
-    const path=raw.replace(/^(https:\/\/huggingface.co\/datasets\/|hf:\/\/datasets\/)/,"").split(/[?#]/)[0].split("/");
-    const repo=path.splice(0,2).join("/");
-    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||repo.includes("..")) throw Error("Enter a public dataset URL or owner/name.");
-    let ref="main";
-    if(["blob","resolve","tree"].includes(path[0])) { path.shift(); ref=path.shift()||"main"; }
-    const prefix=decodeURIComponent(path.join("/"));
-    const base="https://huggingface.co/api/datasets/"+repo;
-    const info=await fetch(base+"/revision/"+encodeURIComponent(ref)+"?expand=sha");
-    if (!info.ok) throw Error("Public dataset unavailable. Check the URL and revision.");
-    const {sha}=await info.json();
-    let url=base+"/tree/"+sha+"?recursive=true";
-    const list=[];
-    while (url) {
-      const r=await fetch(url);
-      if(!r.ok) throw Error("Unable to list dataset files.");
-      for (const f of await r.json()) {
-        if (f.type!=="file"||!/\.(parquet|pq)$/i.test(f.path)) continue;
-        if(prefix && f.path!==prefix && !f.path.startsWith(prefix+"/")) continue;
-        const encoded=f.path.split("/").map(encodeURIComponent).join("/");
-        list.push({name:f.path,size:f.size,url:"https://huggingface.co/datasets/"+repo+"/resolve/"+sha+"/"+encoded});
-      }
-      url=r.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+  task("Finding files…",discover);
+};
+async function discover() {
+  $("results").hidden=true;
+  const raw=$("dataset").value.trim().replace(/\/+$/,"");
+  const path=raw.replace(/^(https:\/\/huggingface.co\/datasets\/|hf:\/\/datasets\/)/,"").split(/[?#]/)[0].split("/");
+  const repo=path.splice(0,2).join("/");
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||repo.includes("..")) throw Error("Enter a public dataset URL or owner/name.");
+  let ref="main";
+  if(["blob","resolve","tree"].includes(path[0])) { path.shift(); ref=path.shift()||"main"; }
+  const prefix=decodeURIComponent(path.join("/"));
+  const base="https://huggingface.co/api/datasets/"+repo;
+  const info=await fetch(base+"/revision/"+encodeURIComponent(ref)+"?expand=sha");
+  if (!info.ok) throw Error("Public dataset unavailable. Check the URL and revision.");
+  const {sha}=await info.json();
+  let url=base+"/tree/"+sha+"?recursive=true";
+  const list=[];
+  while (url) {
+    const r=await fetch(url);
+    if(!r.ok) throw Error("Unable to list dataset files.");
+    for (const f of await r.json()) {
+      if (f.type!=="file"||!/\.(parquet|pq)$/i.test(f.path)) continue;
+      if(prefix && f.path!==prefix && !f.path.startsWith(prefix+"/")) continue;
+      const encoded=f.path.split("/").map(encodeURIComponent).join("/");
+      list.push({name:f.path,size:f.size,url:"https://huggingface.co/datasets/"+repo+"/resolve/"+sha+"/"+encoded});
     }
-    if(!list.length) throw Error("No Parquet files found in this dataset or directory.");
-    files=list.sort((a,b)=>a.name.localeCompare(b.name));
-    $("results").hidden=false;
-    $("find").value="";
-    choices();
-  });
+    url=r.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+  }
+  if(!list.length) throw Error("No Parquet files found in this dataset or directory.");
+  files=list.sort((a,b)=>a.name.localeCompare(b.name));
+  $("results").hidden=false;
+  $("find").value="";
+  choices();
 };
 $("use").onclick=()=>{
   const items=selected();
@@ -361,5 +362,25 @@ task("Starting DuckDB…",async()=>{
   await db.instantiate(bundle.mainModule);
   await db.open({filesystem:{allowFullHTTPReads:true,reliableHeadRequests:false}});
   conn=await db.connect();
-  await load("WITH prices AS (\n                SELECT i, ['NVDA','AAPL','MSFT','AMZN','META','TSLA','GOOG','AMD'][i%8+1] AS ticker,\n                       [137.40,228.18,432.54,198.42,591.28,287.77,173.21,151.38][i%8+1]::DOUBLE\n                           + sin(i/31.0)*1.3 AS base,\n                       sin(i*1.7+0.7)*0.43 AS move\n                FROM range(12480) t(i)\n            )\n            SELECT ticker,\n                   TIMESTAMP '2026-03-02 14:30:00' + (i//3120)*INTERVAL 1 DAY\n                       + ((i//8)%390)*INTERVAL 1 MINUTE AS timestamp,\n                   round(base,2)::DECIMAL(10,2) AS open,\n                   round(base+greatest(move,0)+0.12,2)::DECIMAL(10,2) AS high,\n                   round(base+least(move,0)-0.07,2)::DECIMAL(10,2) AS low,\n                   round(base+move,2)::DECIMAL(10,2) AS close,\n                   (14518 + (i*31787)%321880)::INTEGER AS volume\n            FROM prices ORDER BY i","Market sample","Demo","Synthetic market data");
+  const sample=()=>load("WITH prices AS (\n                SELECT i, ['NVDA','AAPL','MSFT','AMZN','META','TSLA','GOOG','AMD'][i%8+1] AS ticker,\n                       [137.40,228.18,432.54,198.42,591.28,287.77,173.21,151.38][i%8+1]::DOUBLE\n                           + sin(i/31.0)*1.3 AS base,\n                       sin(i*1.7+0.7)*0.43 AS move\n                FROM range(12480) t(i)\n            )\n            SELECT ticker,\n                   TIMESTAMP '2026-03-02 14:30:00' + (i//3120)*INTERVAL 1 DAY\n                       + ((i//8)%390)*INTERVAL 1 MINUTE AS timestamp,\n                   round(base,2)::DECIMAL(10,2) AS open,\n                   round(base+greatest(move,0)+0.12,2)::DECIMAL(10,2) AS high,\n                   round(base+least(move,0)-0.07,2)::DECIMAL(10,2) AS low,\n                   round(base+move,2)::DECIMAL(10,2) AS close,\n                   (14518 + (i*31787)%321880)::INTEGER AS volume\n            FROM prices ORDER BY i","Market sample","Demo","Synthetic market data");
+  const dataset=new URLSearchParams(location.search).get("dataset");
+  if (!dataset) return sample();
+  $("title").textContent="Opening dataset…";
+  $("origin").textContent="Hugging Face";
+  $("info").textContent=dataset;
+  $("current").textContent=dataset;
+  $("dataset").value=dataset;
+  try {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(dataset)) throw Error("Invalid dataset ID.");
+    $("status").textContent="Finding Parquet files…";
+    await discover();
+    const latest=files.at(-1);
+    $("status").textContent="Reading "+latest.name+"…";
+    await openFiles([latest],true);
+    $("info").textContent+=" · Latest of "+fmt(files.length)+" files";
+    return "Choose other files via Hugging Face";
+  } catch (e) {
+    await sample();
+    throw Error("Could not open the linked dataset. Showing the demo. Try Hugging Face to choose a file.\n"+e.message);
+  }
 });
