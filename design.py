@@ -143,10 +143,10 @@ QPushButton#tab {background:transparent; color:#68788e; border:none; border-radi
     border-bottom:3px solid transparent;}
 QPushButton#tab:checked {color:#057966; border-bottom-color:#0a9980;}
 QPushButton#tab:hover {background:#ebf1f8;}
-QTableWidget, QDialog QListWidget {background:white; alternate-background-color:#f8fafd;
+QTableView, QDialog QListWidget {background:white; alternate-background-color:#f8fafd;
     border:1px solid #dce4ee; border-radius:9px; outline:none; selection-background-color:#bdece4;
     selection-color:#174241; padding:1px;}
-QTableWidget::item {padding:0 10px; border-bottom:1px solid #eaf0f6;}
+QTableView::item {padding:0 10px; border-bottom:1px solid #eaf0f6;}
 QHeaderView {background:#eef3f8; border:none;}
 QHeaderView::section {background:#eef3f8; padding:5px 8px; border:0;
     border-right:1px solid #dfe7ef; border-bottom:1px solid #dfe7ef; color:#324966; font-weight:600; font-size:13px;}

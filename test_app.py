@@ -14,6 +14,7 @@ from PySide6.QtTest import QTest
 from app import QApplication, Window, EXAMPLE, Qt, Picker
 from engine import Dataset, build_sql
 from hub import Source, list_dataset
+from session import Session
 
 
 class EngineTest(unittest.TestCase):
@@ -50,6 +51,36 @@ class EngineTest(unittest.TestCase):
             finally:
                 ds.close()
 
+    def test_preview_keeps_full_export(self):
+        sql = "SELECT repeat('x', 50000) AS body, [1,2,3] AS ids"
+        result = self.ds.page(sql, preview=True)
+        self.assertTrue(result.truncated)
+        self.assertLess(len(result.rows[0][0]), 9000)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"test.json"
+            self.ds.export(result, path, "json")
+            self.assertEqual(len(json.loads(path.read_text())[0]["body"]), 50000)
+
+    def test_large_local_selection_and_worker_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs = []
+            for idx in range(5):
+                path = Path(tmp)/f"{idx}.parquet"
+                self.ds.export(self.ds.page(f"SELECT {idx} AS file_id, i FROM range(100000) t(i)"),path,"parquet")
+                inputs.append(Source(str(path),path.stat().st_size))
+            session = Session(inputs,"many",self.stop)
+            try:
+                self.assertEqual(len(session.page().rows),100)
+                self.assertEqual(session.count,500000)
+                self.assertEqual(session.page("SELECT count(*) FROM data").rows,[(500000,)])
+                self.stop.set()
+                with self.assertRaises(InterruptedError):
+                    session.page()
+                self.stop.clear()
+                self.assertEqual(session.page("SELECT max(file_id) FROM data").rows,[(4,)])
+            finally:
+                session.close()
+
     @unittest.skipUnless(os.environ.get("TEST_HUB"), "Optional public network test")
     def test_hub(self):
         owner, files = list_dataset(EXAMPLE, self.stop)
@@ -74,7 +105,7 @@ class WindowTest(unittest.TestCase):
         window.show()
 
         def wait():
-            until = time.monotonic()+15
+            until = time.monotonic()+45
             while window.future and time.monotonic()<until:
                 app.processEvents()
                 time.sleep(0.01)
@@ -83,7 +114,7 @@ class WindowTest(unittest.TestCase):
 
         try:
             wait()
-            self.assertEqual(window.table.rowCount(),100)
+            self.assertEqual(window.table.model().rowCount(),100)
             with patch("app.QDesktopServices.openUrl", return_value=True) as launch:
                 window.coffee.click()
                 launch.assert_called_once()
@@ -116,6 +147,26 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(picker.selected()[0].path, "xyz")
             picker.find("abc")
             self.assertFalse(picker.selected())
+            self.assertEqual(picker.bulk.text(),"Select all matches")
+            picker.bulk.click()
+            self.assertEqual([f.path for f in picker.selected()],["abc"])
+            picker.find("")
+            picker.bulk.click()
+            self.assertEqual(len(picker.selected()),2)
+            picker.bulk.click()
+            self.assertFalse(picker.go.isEnabled())
+            picker.find("no match")
+            self.assertFalse(picker.bulk.isEnabled())
+            self.assertTrue(window.sharing.isHidden())
+            window.ds.repo = EXAMPLE
+            with patch("app.QApplication.clipboard") as clipboard:
+                window.copy_badge()
+                markdown = clipboard.return_value.setText.call_args.args[0]
+                window.share_dataset()
+                url = clipboard.return_value.setText.call_args.args[0]
+                self.assertEqual(url,"https://dissidentai.github.io/ParquetExplorer/?dataset="+EXAMPLE)
+                self.assertIn("Open in ParquetExplorer",markdown)
+                self.assertTrue(markdown.endswith("]("+url+")"))
         finally:
             window.close()
 

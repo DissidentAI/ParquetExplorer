@@ -5,6 +5,7 @@ from pathlib import Path
 import os
 import sqlite3
 import tempfile
+import shutil
 
 import duckdb
 
@@ -49,17 +50,31 @@ class Page:
     offset: int
     sql: str
     order: tuple | None
+    truncated: bool = False
 
 
 class Dataset:
-    def __init__(self, sources, name, cancel):
+    def __init__(self, sources, name, cancel, storage=None, progress=None):
         self.sources = sources
         self.name = name
         self.cancel = cancel
         self.fs = None
-        self.db = duckdb.connect(config={"threads": 4, "autoload_known_extensions": False,
+        self.storage = storage
+        self.progress = progress
+        self.db = duckdb.connect(config={"threads": 2, "autoload_known_extensions": False,
                                          "autoinstall_known_extensions": False})
         try:
+            # Use a fraction of DuckDB's detected budget, including container limits.
+            memory = self.db.execute("SELECT current_setting('memory_limit')").fetchone()[0]
+            amount, unit = memory.split()
+            detected = float(amount)*{"KiB":.001024, "MiB":1.048576, "GiB":1073.74, "TiB":1099511}.get(unit,1)
+            self.db.execute(f"SET memory_limit='{max(64,min(1024,int(detected/4)))}MB'")
+            if storage:
+                self.db.execute("SET temp_directory="+literal(str(Path(storage)/"spill")))
+                disk = min(8192, shutil.disk_usage(storage).free//4000000)
+                self.db.execute(f"SET max_temp_directory_size='{disk}MB'")
+            self.db.execute("SET parquet_metadata_cache=true")
+            self.db.execute("SET enable_progress_bar=false")
             self.db.execute("SET TimeZone='UTC'")
             if sources:
                 self._open()
@@ -73,7 +88,9 @@ class Dataset:
 
     def _open(self):
         if self.sources[0].url:
-            self.fs = HubFiles(self.sources, self.cancel)
+            self.fs = HubFiles(self.sources, self.cancel, self.storage)
+            if self.progress:
+                self.fs.prepare(self.progress)
             self.db.register_filesystem(self.fs)
             paths = [f"pehub://{name}" for name in self.fs.sources]
         else:
@@ -123,13 +140,38 @@ class Dataset:
             result += f" ORDER BY {int(column)+1} {'DESC' if descending else 'ASC'} NULLS LAST"
         return result
 
-    def page(self, sql=BASE_SQL, offset=0, limit=100, order=None):
+    def page(self, sql=BASE_SQL, offset=0, limit=100, order=None, preview=False):
         query = self.query(sql, order)
+        if preview:
+            # Truncate variable-width values inside DuckDB, before converting to Python.
+            rel = self.db.sql(query)
+            names, types = rel.columns, list(map(str, rel.types))
+            cap = max(64, min(8192, 65536//max(1,len(names))))
+            expressions = []
+            clipped = set()
+            for idx, (name, dtype) in enumerate(zip(names,types)):
+                col = ident(name)
+                if dtype in ("VARCHAR","BLOB","JSON","BIT","VARINT") or "[" in dtype or dtype.startswith(("STRUCT","MAP","UNION")):
+                    col = f"left(CAST({col} AS VARCHAR), {cap+1}) AS {col}"
+                    clipped.add(idx)
+                expressions.append(col)
+            if clipped:
+                query = f"SELECT {', '.join(expressions)} FROM ({query}) limited"
         cursor = self.db.execute(f"{query} LIMIT {limit+1} OFFSET {offset}")
-        names = [col[0] for col in cursor.description]
-        types = [str(col[1]) for col in cursor.description]
+        if not preview:
+            names = [col[0] for col in cursor.description]
+            types = [str(col[1]) for col in cursor.description]
         rows = cursor.fetchall()
-        return Page(names, types, rows[:limit], len(rows)>limit, offset, sql, order)
+        truncated = False
+        if preview and clipped:
+            for i, record in enumerate(rows):
+                cells = list(record)
+                for j in clipped:
+                    if cells[j] is not None and len(cells[j])>cap:
+                        cells[j] = cells[j][:cap]+"…"
+                        truncated = True
+                rows[i] = tuple(cells)
+        return Page(names, types, rows[:limit], len(rows)>limit, offset, sql, order, truncated)
 
     def export(self, page, destination, kind):
         target = Path(destination).resolve()

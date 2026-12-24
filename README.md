@@ -16,7 +16,7 @@ On phones, tap **Columns** to edit the selection and swipe horizontally in the t
 
 ## Add a badge to your Hugging Face dataset
 
-Open a public dataset in ParquetExplorer Web and click **Copy badge Markdown**. Paste the result into your dataset README. **Share** opens your device’s share menu or copies the dataset link. Both buttons link to the dataset and omit your filters, SQL and file selection.
+Open a public dataset in the web or desktop app and click **Copy badge Markdown**. Paste the result into your dataset README. **Share** copies the dataset link on desktop. In the browser, it opens your device’s share menu if available. Both buttons link to the dataset and omit your filters, SQL and file selection.
 
 Let readers open your public Parquet dataset directly in their browser. Try the badge below with the [OHLCV market dataset](https://huggingface.co/datasets/DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA).
 
@@ -65,10 +65,17 @@ Return to **Data** to restore visual filters. Applying visual filters replaces t
 ## Open your own data
 
 - **Local files** — Drop one or more `.parquet` or `.pq` files onto the window, use **Open files** or pass file paths on the command line. Files are combined by column name. Local browsing works offline.
-- **Hugging Face** — Paste a public dataset URL, `owner/name` or `hf://datasets/owner/name/folder`. Search for a filename and use Shift or Ctrl/Command to select multiple files. The last file in alphabetical order is preselected. Private and gated repositories are unsupported.
+- **Hugging Face** — Paste a public dataset URL, `owner/name` or `hf://datasets/owner/name/folder`. Choose **Select all**, or search for a folder or date and click **Select all matches**. Check the combined size before clicking **Open selection**. **Deselect all** clears the selection. Private and gated repositories are unsupported.
+- **Shared links** — Paste a ParquetExplorer Web dataset link into the desktop Hugging Face dialog or pass it as a quoted command-line argument. It opens the last file alphabetically. Use **Hugging Face** again to choose other files.
 - **Example** — Open [OHLCV 1-minute market data](https://huggingface.co/datasets/DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA), choose `ohlcv_2026-03.parquet`, then filter on `ticker` and `timestamp`. Use `>=` and `<` to select a date range. The session time zone is UTC.
 
-Desktop remote reads use HTTP byte ranges against a fixed repository revision with a 64 MiB in-memory range cache. The status bar reports cumulative Parquet payload bytes read for the selection. Row groups, projected columns and filters determine how much is transferred. Sorting, large offsets, aggregation and exports may read the entire selection. Cancel interrupts a query, although a network request already in progress may take time to return.
+### Working with large datasets on desktop
+
+For four or more remote files, a first-file preview appears while the app prepares the complete selection. The final row count and schema cover all selected files. The grid formats visible cells on demand, with 100 rows per page. Long values may be shortened in the preview and clipboard. Export reads the original query results.
+
+DuckDB runs in a separate process with two execution threads and a buffer budget of up to 1,024 MB. Total memory use can exceed that budget. Large queries can spill to a temporary directory, up to 8,192 MB or a quarter of free space, whichever is smaller. **Cancel** stops the data worker and keeps the previous preview. The next query may need to reopen the selection.
+
+Remote reads use HTTP byte ranges against a fixed repository revision. A 64 MiB memory cache and a temporary on-disk cache of file trailers reduce repeated requests. The status bar reports cumulative Parquet payload bytes read. Sorting, large offsets, aggregation and exports may read the entire selection.
 
 The editor accepts one SELECT statement, including a WITH clause. Run only trusted SQL. DuckDB queries can access local files. For repeatable pagination and exports, use a deterministic ORDER BY with a unique tie breaker. SQLite exports convert dates, decimals and complex values to text.
 

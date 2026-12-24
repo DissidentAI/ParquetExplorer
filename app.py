@@ -1,6 +1,10 @@
 """ParquetExplorer desktop client."""
+if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
+
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from urllib.parse import urlsplit, parse_qs
 import os
 from pathlib import Path
 import sys
@@ -9,20 +13,24 @@ import time
 
 from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut, QColor, QFont
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QFileDialog, QInputDialog, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QListWidget, QListWidgetItem, QLineEdit,
     QTableWidget, QTableWidgetItem, QPlainTextEdit, QComboBox, QMenu, QMessageBox,
-    QWidget, QAbstractItemView, QHeaderView, QButtonGroup, QSizePolicy,
+    QWidget, QAbstractItemView, QButtonGroup, QSizePolicy,
 )
 
 from design import STYLE, Fields, Cells, icon, short_type
-from engine import Dataset, BASE_SQL, OPS, build_sql
+from engine import BASE_SQL, OPS, build_sql
+from grid import Grid
+from session import Session
 from hub import Source, list_dataset
 
 EXAMPLE = "DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA"
 LIMIT = 100
+WEB_URL = "https://dissidentai.github.io/ParquetExplorer/"
+BADGE = "[![Open in ParquetExplorer](https://img.shields.io/badge/Open_in_ParquetExplorer-087E70?style=for-the-badge&logo=duckdb&logoColor=white)](https://dissidentai.github.io/ParquetExplorer/?dataset={repo})"
 SUPPORT_URL = "https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876"
 
 
@@ -101,15 +109,20 @@ class Picker(QDialog):
         search = QLineEdit(placeholderText="Find a filename or folder…")
         box.addWidget(search)
         self.list = QListWidget()
+        self.list.setUniformItemSizes(True)
+        self.matches = len(files)
+        self.filtered = False
+        self.bulk = button("Select all", self.toggle_files, "plus")
+        self.summary = label("", "muted")
+        box.addWidget(row(self.bulk, None, self.summary))
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         for file in files:
             item = QListWidgetItem(f"{file.path}     ·     {size(file.size)}")
             item.setData(Qt.UserRole, file)
             self.list.addItem(item)
         box.addWidget(self.list)
-        self.summary = label("", "muted")
         self.go = button("Open selection", self.accept, "primary")
-        box.addWidget(row(self.summary, None, button("Cancel", self.reject), self.go))
+        box.addWidget(row(None, button("Cancel", self.reject), self.go))
         self.list.itemSelectionChanged.connect(self.update_count)
         self.list.itemDoubleClicked.connect(self.accept)
         search.textChanged.connect(self.find)
@@ -118,15 +131,30 @@ class Picker(QDialog):
 
     def find(self, value):
         self.list.clearSelection()
+        self.filtered = bool(value)
+        self.matches = 0
+        self.list.setUpdatesEnabled(False)
         for i in range(self.list.count()):
             item = self.list.item(i)
             item.setHidden(value.lower() not in item.data(Qt.UserRole).path.lower())
+            self.matches += not item.isHidden()
+        self.list.setUpdatesEnabled(True)
+        self.update_count()
+
+    def toggle_files(self):
+        if len(self.selected()) == self.matches:
+            self.list.clearSelection()
+        else:
+            self.list.selectAll()
 
     def selected(self):
         return [i.data(Qt.UserRole) for i in self.list.selectedItems() if not i.isHidden()]
 
     def update_count(self):
         selected = self.selected()
+        self.bulk.setEnabled(bool(self.matches))
+        self.bulk.setText("Deselect all" if self.matches and len(selected)==self.matches else
+                          "Select all matches" if self.filtered else "Select all")
         self.go.setEnabled(bool(selected))
         self.summary.setText(f"{len(selected):,} of {self.list.count():,} selected  ·  "
                              + size(sum(f.size for f in selected)))
@@ -145,6 +173,8 @@ class Window(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.future = self.ds = self.page = None
+        self.opening = None
+        self.staged = False
         self.filters = []
         self.pending_close = False
         self.side = self.sidebar()
@@ -161,7 +191,12 @@ class Window(QMainWindow):
             w.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.top = row(self.origin, self.heading, self.export_btn, gap=12)
         box.addWidget(self.top)
-        box.addWidget(self.info)
+        self.badge = button("Copy badge Markdown", self.copy_badge, "plus")
+        self.share = button("Share", self.share_dataset, "primary")
+        self.sharing = row(self.badge,self.share)
+        self.sharing.setSizePolicy(QSizePolicy.Fixed,QSizePolicy.Fixed)
+        self.sharing.hide()
+        box.addWidget(row(self.info,self.sharing))
         self.tabs = QButtonGroup(self)
         for idx, (name, sym) in enumerate([("Data", "grid"), ("SQL editor", "sql"), ("Schema", "schema")]):
             b = button(" "+name, None, "tab", sym)
@@ -196,7 +231,7 @@ class Window(QMainWindow):
         self.sql = row(self.editor, button("Run SQL", self.run_sql, "primary"))
         self.sql.hide()
         box.addWidget(self.sql)
-        self.table = make_table()
+        self.table = Grid()
         self.table.horizontalHeader().sectionClicked.connect(self.sort)
         self.schema = make_table()
         self.schema.hide()
@@ -258,12 +293,21 @@ class Window(QMainWindow):
         self.coffee = button(" Buy me a coffee", self.open_support, "coffee", "coffee", "#15191e")
         self.coffee.setToolTip("View donation addresses on GitHub Gist")
         box.addWidget(self.coffee)
-        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.0.1", "note")))
+        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.1.0", "note")))
         return panel
 
     def open_support(self):
         if not QDesktopServices.openUrl(QUrl(SUPPORT_URL)):
             self.error("Open this link in your browser to support the project:\n" + SUPPORT_URL)
+
+    def copy_badge(self):
+        QApplication.clipboard().setText(BADGE.format(repo=self.ds.repo))
+        self.status.setText("Badge Markdown copied")
+
+    def share_dataset(self):
+        url = WEB_URL + "?dataset=" + self.ds.repo
+        QApplication.clipboard().setText(url)
+        self.status.setText("Dataset link copied")
 
     def toggle(self, item):
         item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)
@@ -291,9 +335,10 @@ class Window(QMainWindow):
             self.work("Restoring filters…", lambda: self.ds.page(self.visual_query), self.show_page)
 
     def busy(self, state):
-        for widget in (self.side, self.top, self.nav, self.bar, self.sql, self.pages, self.chips):
-            widget.setEnabled(not state)
-        self.stop.setVisible(state)
+        self.side.setEnabled(not state)
+        for widget in (self.top, self.nav, self.bar, self.sql, self.pages, self.chips):
+            widget.setEnabled(not state and self.ds is not None)
+        self.stop.setVisible(state and (self.ds is not None or not self.opening or bool(self.opening.sources)))
         self.stop.setEnabled(True)
 
     def work(self, msg, fn, done):
@@ -302,28 +347,59 @@ class Window(QMainWindow):
         self.cancel.clear()
         self.busy(True)
         self.status.setText(msg)
+        self.message = msg
         self.started = time.perf_counter()
         self.done = done
         self.future = self.pool.submit(fn)
         self.timer.start(35)
 
     def abort(self):
-        if self.future:
+        if self.future and (self.pending_close or not self.stop.isHidden()):
             self.cancel.set()
-            if self.ds:
-                self.ds.db.interrupt()
             self.stop.setEnabled(False)
             self.status.setText("Cancelling…")
 
     def poll(self):
         if not self.future.done():
+            if not self.cancel.is_set():
+                ds = self.opening
+                elapsed = time.perf_counter()-self.started
+                message = self.message
+                if ds and ds.preview is not None and not self.staged:
+                    self.staged = True
+                    self.before_stage = (self.heading.text(),self.info.text(),self.origin.text())
+                    self.heading.setText(ds.sources[0].path)
+                    self.origin.setText("Preview")
+                    self.info.setText(f"First file preview   ·   Preparing {len(ds.sources):,} files")
+                    self.sharing.hide()
+                    self.pages.hide()
+                    self.schema.hide()
+                    self.table.show()
+                    self.table.set_page(ds.preview)
+                if ds and ds.progress:
+                    i,n,read = ds.progress
+                    message = f"Metadata {i:,}/{n:,}   ·   {size(read)} read"
+                if elapsed >= .3:
+                    self.status.setText(f"{message}   ·   {elapsed:.1f} s")
             return
         self.timer.stop()
         task, self.future = self.future, None
+        self.opening = None
         self.busy(False)
         try:
             result = task.result()
+            if self.cancel.is_set() and not isinstance(result,str):
+                if isinstance(result,tuple) and isinstance(result[0],Session):
+                    self.pool.submit(result[0].close)
+                raise InterruptedError()
         except Exception as exc:
+            if self.staged:
+                self.heading.setText(self.before_stage[0])
+                self.info.setText(self.before_stage[1])
+                self.origin.setText(self.before_stage[2])
+                self.sharing.setVisible(bool(self.ds and self.ds.repo))
+                self.table.set_page(self.page)
+                self.switch(self.tabs.checkedId())
             self.status.setText("Cancelled" if self.cancel.is_set() else "Operation failed")
             if not self.cancel.is_set():
                 self.error(exc)
@@ -332,8 +408,9 @@ class Window(QMainWindow):
             self.status.setText(f"Ready   ·   {elapsed:,.0f} ms")
             if not self.pending_close:
                 self.done(result)
-            elif isinstance(result, tuple) and isinstance(result[0], Dataset):
+            elif isinstance(result, tuple) and isinstance(result[0], Session):
                 result[0].close()
+        self.staged = False
         if self.pending_close:
             self.close()
 
@@ -372,34 +449,51 @@ class Window(QMainWindow):
                 self.local(paths)
 
     def local(self, paths):
-        try:
-            files = [Source(str(Path(p).resolve()), Path(p).stat().st_size) for p in paths]
-        except OSError as e:
-            self.error(e)
-            return
-        self.load(files, Path(paths[0]).name if len(paths)==1 else f"{len(paths)} local files")
+        name = Path(paths[0]).name if len(paths)==1 else f"{len(paths)} local files"
+        def inspect():
+            files = []
+            for path in paths:
+                if self.cancel.is_set():
+                    raise InterruptedError()
+                p = Path(path).resolve()
+                files.append(Source(str(p),p.stat().st_size))
+            return files
+        self.work("Checking files…",inspect,lambda files: self.load(files,name))
 
     def open_hub(self):
         dialog = QInputDialog(self)
         dialog.setWindowTitle("Hugging Face")
         dialog.setLabelText("Public dataset URL or owner/name")
-        dialog.setTextValue(EXAMPLE)
+        dialog.setTextValue((self.ds and self.ds.repo) or EXAMPLE)
         dialog.setOkButtonText("Browse files")
         dialog.resize(640, 155)
         if dialog.exec():
-            value = dialog.textValue()
-            self.work("Finding Parquet files…", lambda: list_dataset(value, self.cancel), self.pick)
+            value = dialog.textValue().strip()
+            if value.startswith(WEB_URL+"?"):
+                value = parse_qs(urlsplit(value).query).get("dataset",[""])[0]
+                self.work("Finding Parquet files…", lambda: list_dataset(value, self.cancel), self.latest)
+            else:
+                self.work("Finding Parquet files…", lambda: list_dataset(value, self.cancel), self.pick)
+        dialog.deleteLater()
+
+    def latest(self, result):
+        owner, files = result
+        self.load([files[-1]], Path(files[-1].path).name, owner)
 
     def pick(self, result):
         owner, files = result
         picker = Picker(owner, files, self)
         if picker.exec() and picker.selected():
             selected = picker.selected()
-            self.load(selected, Path(selected[0].path).name if len(selected)==1 else owner)
+            self.load(selected, Path(selected[0].path).name if len(selected)==1 else owner, owner)
+        picker.deleteLater()
 
-    def load(self, files, name):
+    def load(self, files, name, repo=None):
+        if self.future:
+            return
+        ds = Session(files, name, self.cancel, repo)
+        self.opening = ds
         def read():
-            ds = Dataset(files, name, self.cancel)
             try:
                 return ds, ds.page()
             except BaseException:
@@ -410,17 +504,24 @@ class Window(QMainWindow):
 
     def opened(self, result):
         if self.ds:
-            self.ds.close()
+            self.pool.submit(self.ds.close)
         self.ds, page = result
         ds = self.ds
+        ds.preview = None
+        self.busy(False)
         self.heading.setText(ds.name)
         self.heading.setToolTip(ds.name)
-        self.origin.setText("Hugging Face" if ds.fs else "Local" if ds.sources else "Demo")
+        self.origin.setText("Hugging Face" if ds.remote else "Local" if ds.sources else "Demo")
+        self.origin.setMinimumWidth(self.origin.fontMetrics().horizontalAdvance(self.origin.text())+23)
+        self.sharing.setVisible(bool(ds.repo))
+        self.badge.setToolTip(f"Copy the README badge for {ds.repo}")
+        self.share.setToolTip(f"Copy the ParquetExplorer link for {ds.repo}")
         desc = (f"{len(ds.sources)} file{'s' if len(ds.sources)!=1 else ''}   ·   "
                 f"{size(sum(f.size for f in ds.sources))}" if ds.sources else "Synthetic market data")
         self.info.setText(f"{ds.count:,} rows   ·   {len(ds.schema):,} columns   ·   {desc}")
         self.current.setText(self.current.fontMetrics().elidedText(ds.name, Qt.ElideMiddle, 180))
-        self.current.setToolTip("\n".join(f.path for f in ds.sources) or "Built-in example")
+        self.current.setToolTip("\n".join(f.path for f in ds.sources[:20]) or "Built-in example")
+        self.info.setToolTip(self.info.text())
         self.search.clear()
         self.field.clear()
         self.fields.clear()
@@ -499,54 +600,24 @@ class Window(QMainWindow):
 
     def show_page(self, page):
         self.page = page
-        t = self.table
-        t.setUpdatesEnabled(False)
-        t.clear()
-        t.setColumnCount(len(page.names))
-        t.setRowCount(len(page.rows))
-        t.setVerticalHeaderLabels([f"{page.offset+i+1:,}" for i in range(len(page.rows))])
-        widths = []
-        for i, (name, dtype) in enumerate(zip(page.names, page.types)):
-            suffix = ""
-            if page.order and page.order[0]==i:
-                suffix = "  ↓" if page.order[1] else "  ↑"
-            title = QTableWidgetItem(f"{name}{suffix}\n{short_type(dtype)}")
-            title.setToolTip(f"{name} · {dtype}\nClick to sort")
-            t.setHorizontalHeaderItem(i, title)
-            width = max(103, t.fontMetrics().horizontalAdvance(name[:42])+40)
-            widths.append(min(320, max(width, 232 if "TIMESTAMP" in dtype else 0)))
-        for r, record in enumerate(page.rows):
-            for c, value in enumerate(record):
-                text = value.isoformat(" ") if isinstance(value, datetime) else str(value)
-                if value is None:
-                    text = "NULL"
-                item = QTableWidgetItem(text[:1024])
-                item.setData(Qt.UserRole+1, text)
-                item.setToolTip(text[:2048])
-                if value is None:
-                    item.setForeground(QColor("#91a0b6"))
-                elif page.names[c].lower() in ("ticker","symbol") and len(text)<=9:
-                    item.setData(Qt.UserRole,"symbol")
-                elif not isinstance(value, (str, bytes, datetime)):
-                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                if r < 15:
-                    widths[c] = min(320, max(widths[c], t.fontMetrics().horizontalAdvance(text[:50])+30))
-                t.setItem(r,c,item)
-        spare = max(0, t.width()-t.verticalHeader().width()-20-sum(widths))//max(1,len(widths))
-        for i, width in enumerate(widths):
-            t.setColumnWidth(i, width+spare)
-        t.scrollToTop()
-        t.setUpdatesEnabled(True)
+        self.table.set_page(page)
         n = len(page.rows)
         self.range.setText(f"Rows {page.offset+1:,} – {page.offset+n:,}" if n else "No matching rows")
         self.prev.setEnabled(page.offset>0)
         self.next.setEnabled(page.more)
-        if self.ds.fs:
-            self.status.setText(self.status.text()+f"   ·   {size(self.ds.fs.transferred)} read")
+        if self.ds.remote:
+            self.status.setText(self.status.text()+f"   ·   {size(self.ds.transferred)} read")
+        if page.truncated:
+            self.status.setText("Long cells shortened in preview · Export for full values")
 
     def copy_cells(self):
         table = self.schema if self.schema.isVisible() else self.table
         if not table.hasFocus():
+            return
+        if table is self.table:
+            text = self.table.copy_text()
+            if text is not None:
+                QApplication.clipboard().setText(text)
             return
         for rect in table.selectedRanges():
             lines = []
@@ -596,11 +667,15 @@ def main():
         QTimer.singleShot(50, check)
     elif len(sys.argv)>1:
         paths = [p for p in sys.argv[1:] if p.lower().endswith((".parquet", ".pq"))]
+        links = [p for p in sys.argv[1:] if p.startswith(WEB_URL+"?")]
         def startup():
             if window.future:
                 QTimer.singleShot(40, startup)
             elif paths:
                 window.local(paths)
+            elif links:
+                value = parse_qs(urlsplit(links[0]).query).get("dataset",[""])[0]
+                window.work("Finding Parquet files…",lambda: list_dataset(value,window.cancel),window.latest)
         QTimer.singleShot(50, startup)
     return app.exec()
 

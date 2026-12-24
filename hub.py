@@ -1,5 +1,7 @@
 """Public Hugging Face dataset discovery and seekable, range-only Parquet reads."""
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from io import BufferedIOBase
@@ -17,7 +19,8 @@ HOST = "https://huggingface.co"
 
 def session():
     client = requests.Session()
-    retry = Retry(total=2, backoff_factor=0.4, status_forcelist=(429, 502, 503, 504))
+    retry = Retry(total=2, backoff_factor=0.4, status_forcelist=(429, 502, 503, 504),
+                  respect_retry_after_header=False)
     client.mount("https://", HTTPAdapter(max_retries=retry))
     client.headers.update({"User-Agent": "ParquetExplorer/1.0", "Accept-Encoding": "identity"})
     return client
@@ -115,7 +118,7 @@ class HubFiles(AbstractFileSystem):
     cachable = False
     budget = 64 * 1024 * 1024
 
-    def __init__(self, sources, cancel):
+    def __init__(self, sources, cancel, storage=None):
         super().__init__()
         self.sources = {f"{i}.parquet": item for i, item in enumerate(sources)}
         self.client = session()
@@ -125,6 +128,39 @@ class HubFiles(AbstractFileSystem):
         self.transferred = 0
         self.lock = RLock()
         self.cancel = cancel
+        self.storage = storage
+        self.tails = {}
+
+    def prepare(self, progress):
+        """Read file trailers concurrently. Keep them on disk across repeated view binds."""
+        if not self.storage or len(self.sources) < 4:
+            return
+        names = iter(self.sources)
+        stop = object()
+        def batch(client):
+            for name in iter(lambda: next(names, stop), stop):
+                if self.cancel.is_set():
+                    raise InterruptedError()
+                item = self.sources[name]
+                start = max(0, item.size - 262144)
+                data, link = self._range(name, start, item.size, client)
+                path = Path(self.storage)/name
+                path.write_bytes(data)
+                with self.lock:
+                    self.tails[name] = (start, path)
+                    self.redirects[name] = link
+                    self.transferred += len(data)
+                    progress(len(self.tails), len(self.sources), self.transferred)
+
+        if len(self.sources) > 2048:
+            return  # Keep the optional trailer cache below 512 MiB.
+        def prefetch():
+            with session() as client:
+                batch(client)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            tasks = [pool.submit(prefetch) for _ in range(4)]
+            for task in as_completed(tasks):
+                task.result()
 
     def info(self, path, **kwargs):
         name = self._strip_protocol(path).lstrip("/")
@@ -146,6 +182,12 @@ class HubFiles(AbstractFileSystem):
             if self.cancel.is_set():
                 raise InterruptedError()
             item = self.sources[name]
+            if name in self.tails:
+                base, path = self.tails[name]
+                if start >= base:
+                    with path.open("rb") as f:
+                        f.seek(start-base)
+                        return f.read(end-start)
             for key in reversed(self.cache):
                 file, left, right = key
                 if file == name and left <= start and right >= end:
@@ -155,24 +197,7 @@ class HubFiles(AbstractFileSystem):
             right = min(item.size, max(end, left + 262144))
             if right == item.size:
                 left = min(left, max(0, right - 262144))
-            headers = {"Range": f"bytes={left}-{right-1}"}
-            for retry in range(2):
-                url = self.redirects.get(name, item.url)
-                try:
-                    with self.client.get(url, headers=headers, stream=True, timeout=(10, 40)) as r:
-                        expected = f"bytes {left}-{right-1}/{item.size}"
-                        if r.status_code != 206 or r.headers.get("Content-Range") != expected:
-                            if not retry and name in self.redirects:
-                                self.redirects.pop(name)
-                                continue
-                            raise OSError(f"Invalid byte range for {item.path} (HTTP {r.status_code}).")
-                        data = r.content
-                        if len(data) != right - left:
-                            raise OSError("Incomplete range response. Try again.")
-                        self.redirects[name] = r.url
-                        break
-                except requests.RequestException:
-                    raise OSError(f"Unable to read {item.path}. Check your connection.") from None
+            data, self.redirects[name] = self._range(name, left, right, self.client)
             self.transferred += len(data)
             if len(data) <= self.budget:
                 while self.cached + len(data) > self.budget:
@@ -180,3 +205,23 @@ class HubFiles(AbstractFileSystem):
                 self.cache[name, left, right] = data
                 self.cached += len(data)
             return data[start-left:end-left]
+
+    def _range(self, name, left, right, client):
+        item = self.sources[name]
+        headers = {"Range": f"bytes={left}-{right-1}"}
+        url = self.redirects.get(name, item.url)
+        for attempt in range(2):
+            try:
+                with client.get(url, headers=headers, stream=True, timeout=(8, 25)) as r:
+                    expected = f"bytes {left}-{right-1}/{item.size}"
+                    if r.status_code == 206 and r.headers.get("Content-Range") == expected:
+                        data = r.content
+                        if len(data) == right-left:
+                            return data, r.url
+                    reason = f"HTTP {r.status_code}"
+            except requests.RequestException:
+                reason = "connection error"
+            url = item.url
+            if self.cancel.is_set():
+                raise InterruptedError()
+        raise OSError(f"Cannot read {item.path} ({reason}). Please retry.")
