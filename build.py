@@ -12,6 +12,9 @@ mac = sys.platform == "darwin"
 win = sys.platform == "win32"
 label = "macOS" if mac else "Windows" if win else "Linux"
 cpu = "arm64" if platform.machine().lower() in ("aarch64", "arm64") else "x64"
+universal = mac and "--universal2" in sys.argv
+if universal:
+    cpu = "universal2"
 dest = Path("packages")
 dest.mkdir(exist_ok=True)
 archive = str(dest / f"{name}-{label}-{cpu}")
@@ -31,12 +34,22 @@ if mac or win:
     args.extend(["--icon","app.png"])
 if mac:
     args.extend(["--osx-bundle-identifier","com.dissidentai.parquetexplorer"])
+if universal:
+    args.extend(["--target-arch","universal2","--exclude-module","PIL"])
 subprocess.run(args+["app.py"], check=True)
 folder = Path("dist") / name
 exe = folder / (name+".exe" if win else name)
 if mac:
     folder = folder.with_suffix(".app")
     exe = folder / "Contents" / "MacOS" / name
+if universal:
+    for path in folder.rglob("*"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        with path.open("rb") as f:
+            magic = f.read(4).hex()
+        if magic in ("cafebabe","cafebabf","cffaedfe","feedfacf"):
+            subprocess.run(["lipo",str(path),"-verify_arch","arm64","x86_64"],check=True)
 subprocess.run([str(exe.resolve()), "--smoke-test"], check=True, timeout=100)
 if mac:
     subprocess.run(["ditto","-c","-k","--sequesterRsrc","--keepParent",str(folder),archive+".zip"],check=True)
