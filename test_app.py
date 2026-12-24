@@ -78,6 +78,11 @@ class EngineTest(unittest.TestCase):
                     session.page()
                 self.stop.clear()
                 self.assertEqual(session.page("SELECT max(file_id) FROM data").rows,[(4,)])
+                session.process.terminate()
+                session.process.join(5)
+                with self.assertRaisesRegex(RuntimeError, "worker stopped"):
+                    session.page()
+                self.assertEqual(session.page("SELECT count(*) FROM data").rows,[(500000,)])
             finally:
                 session.close()
 

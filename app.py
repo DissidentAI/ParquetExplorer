@@ -293,7 +293,7 @@ class Window(QMainWindow):
         self.coffee = button(" Buy me a coffee", self.open_support, "coffee", "coffee", "#15191e")
         self.coffee.setToolTip("View donation addresses on GitHub Gist")
         box.addWidget(self.coffee)
-        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.1.0", "note")))
+        box.addWidget(row(label("DuckDB  ·  UTC", "note"), None, label("v1.1.1", "note")))
         return panel
 
     def open_support(self):

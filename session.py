@@ -107,6 +107,10 @@ class Session:
             raise
 
     def _call(self, op, *args, **kwargs):
+        if self.process is not None and not self.process.is_alive():
+            # Do not write to a dead pipe. Keep the current preview on screen.
+            self.close(force=True)
+            raise RuntimeError("The data worker stopped. Retry to reopen the selection.")
         if not self.process:
             self._start()
         try:
