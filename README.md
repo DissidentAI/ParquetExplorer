@@ -6,7 +6,7 @@
 
 Explore local Parquet files and public Hugging Face datasets [in your browser](https://dissidentai.github.io/ParquetExplorer/) or on **Windows, macOS and Linux**. Browse rows, filter columns, run DuckDB SQL and export the full result.
 
-![ParquetExplorer showing a synthetic market dataset, column controls and the data grid](docs/preview.png)
+![ParquetExplorer Desktop showing 411 Hugging Face files, column controls and dataset sharing](docs/preview.png)
 
 ## Open in your browser
 
