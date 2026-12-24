@@ -1,1 +1,90 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ParquetExplorer</title><style>body{font:18px system-ui;margin:12vh auto;padding:2rem;max-width:48rem;background:#101d32;color:#fff}a{color:#7af4d3}</style><h1>ParquetExplorer</h1><p>Browse local Parquet files or public Hugging Face datasets, run SQL and export your results.</p><p><a href="https://github.com/DissidentAI/ParquetExplorer#download">Get ParquetExplorer for Windows, macOS or Linux</a></p></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ParquetExplorer · Parquet viewer and SQL editor</title>
+  <meta name="description" content="Open Parquet files in your browser. Inspect columns, filter data, run SQL and export results locally.">
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="logo.svg" alt="" width="36" height="36"> ParquetExplorer
+      <button id="panel" aria-expanded="false">Columns</button>
+    </div>
+    <div class="sources">
+      <button id="open"><i data-lucide="folder-open"></i>Open files</button>
+      <input hidden id="files" type="file" multiple accept=".parquet,.pq">
+      <button id="hub"><i data-lucide="cloud-download"></i>Hugging Face</button>
+    </div>
+    <section id="fields">
+      <h2>Source</h2><div id="current">Market sample</div>
+      <div class="row"><h2>Columns</h2><button id="all">Select all</button></div>
+      <input type="search" id="search" placeholder="Search columns…" aria-label="Search columns">
+      <div id="columns"></div>
+      <button id="apply"><i data-lucide="list-filter"></i>Apply columns</button>
+    </section>
+    <div class="links"><a href="https://github.com/DissidentAI/ParquetExplorer/releases/latest"><i data-lucide="monitor-down"></i>Desktop app</a><a href="https://github.com/DissidentAI/ParquetExplorer">GitHub</a></div>
+  </aside>
+  <main>
+    <header class="row">
+      <span class="tag" id="origin">Demo</span><h1 id="title">Market sample</h1>
+      <button id="export" class="primary"><i data-lucide="download"></i>Export</button>
+    </header>
+    <div id="info">Preparing the in-browser SQL engine…</div>
+    <nav class="row">
+      <button id="data" aria-pressed="true"><i data-lucide="table-2"></i>Data</button>
+      <button id="sql" aria-pressed="false"><i data-lucide="code-xml"></i>SQL editor</button>
+      <button id="schema" aria-pressed="false"><i data-lucide="list-tree"></i>Schema</button>
+      <button id="reset">Reset view</button>
+    </nav>
+    <form id="filters">
+      <select id="field" aria-label="Column"></select>
+      <select id="op" aria-label="Operator">
+        <option>=</option><option>!=</option><option>&gt;</option><option>&gt;=</option>
+        <option>&lt;</option><option>&lt;=</option><option>contains</option>
+        <option>starts with</option><option>is null</option><option>is not null</option>
+      </select>
+      <input id="value" aria-label="Value" placeholder="Enter a value…">
+      <button class="mint"><i data-lucide="plus"></i>Add filter</button>
+    </form>
+    <div id="rules"></div>
+    <form id="query" hidden>
+      <textarea id="editor" aria-label="SQL query" spellcheck="false">SELECT * FROM data</textarea>
+      <button class="primary">Run SQL</button>
+    </form>
+    <div id="grid" tabindex="0"><table><thead></thead><tbody></tbody></table></div>
+    <footer class="row">
+      <span id="status" role="status">Starting DuckDB…</span>
+      <span id="range"></span>
+      <button id="prev" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
+      <button id="next" aria-label="Next page"><i data-lucide="chevron-right"></i></button>
+    </footer>
+  </main>
+  <dialog id="save">
+    <h3>Export results</h3>
+    <p>All matching rows are prepared in browser memory. Use the desktop app for large exports.</p>
+    <div class="formats"><button>Parquet</button><button>CSV</button><button>JSON</button><button>SQLite</button></div>
+    <form method="dialog"><button>Cancel</button></form>
+  </dialog>
+  <dialog id="pick">
+    <h3>Hugging Face</h3>
+    <form id="discover">
+      <label for="dataset">Public dataset URL or owner/name</label>
+      <input id="dataset" required value="DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA">
+      <button class="mint">Browse files</button>
+    </form>
+    <section id="results" hidden>
+      <input id="find" type="search" placeholder="Find a filename or folder…" aria-label="Find a file">
+      <div id="choices"></div>
+      <p id="total"></p>
+      <button class="primary" id="use">Open selection</button>
+    </section>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <dialog id="error"><h3>ParquetExplorer</h3><p></p><form method="dialog"><button>Close</button></form></dialog>
+  <noscript>ParquetExplorer requires JavaScript and WebAssembly.</noscript>
+</body>
+</html>
