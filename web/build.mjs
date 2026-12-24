@@ -7,7 +7,9 @@ await build({entryPoints:["main.js"], bundle:true, minify:true, outfile:"dist/ap
 for (const name of ["style.css","logo.svg"]) await copyFile(name,"dist/"+name);
 const revision=createHash("sha256").update(await readFile("dist/app.js")).digest("hex").slice(0,12);
 const html=await readFile("index.html","utf8");
-await writeFile("dist/index.html",html.replace("app.js","app.js?v="+revision));
+const styleRevision=createHash("sha256").update(await readFile("dist/style.css")).digest("hex").slice(0,12);
+await writeFile("dist/index.html",html.replace("app.js","app.js?v="+revision)
+  .replace("style.css","style.css?v="+styleRevision));
 for (const variant of ["mvp","eh"]) {
   for (const file of ["duckdb-"+variant+".wasm","duckdb-browser-"+variant+".worker.js"])
     await copyFile("node_modules/@duckdb/duckdb-wasm/dist/"+file,"dist/"+file);

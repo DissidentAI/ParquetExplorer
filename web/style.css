@@ -109,7 +109,7 @@ body[aria-busy=true] #status{color:var(--accent)}
   main{flex:1;padding:13px 15px;gap:10px}
   h1{font-size:20px}
   .row{gap:6px}
-  #export{padding:0 10px;font-size:13px}
+  #export{padding:0 10px;font-size:13px;flex-shrink:0}
   #filters{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:6px}
   #op,#field{width:100%;max-width:none}
   nav button,nav #reset{font-size:12px;padding:0 6px}
