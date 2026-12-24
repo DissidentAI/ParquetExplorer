@@ -1,11 +1,18 @@
 # ParquetExplorer
 
+[![Launch web app](https://img.shields.io/badge/Open_in_browser-101d32?style=for-the-badge&logo=webassembly&logoColor=7af4d3)](https://dissidentai.github.io/ParquetExplorer/)
 [![Download ParquetExplorer](https://img.shields.io/badge/Download-Releases-087e70?style=for-the-badge&logo=github)](https://github.com/DissidentAI/ParquetExplorer/releases/latest)
 [![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876)
 
-Explore local Parquet files and public Hugging Face datasets in a native desktop app for **Windows, macOS and Linux**. Browse rows, filter columns, run DuckDB SQL and export the full result.
+Explore local Parquet files and public Hugging Face datasets [in your browser](https://dissidentai.github.io/ParquetExplorer/) or on **Windows, macOS and Linux**. Browse rows, filter columns, run DuckDB SQL and export the full result.
 
 ![ParquetExplorer showing a synthetic market dataset, column controls and the data grid](docs/preview.png)
+
+## Open in your browser
+
+[Launch ParquetExplorer Web](https://dissidentai.github.io/ParquetExplorer/) and try the built-in sample or drop a Parquet file onto the page. The web edition runs queries on your device with DuckDB-Wasm. Local files stay in the browser. The app downloads its engine at startup and contacts Hugging Face when you open a public dataset.
+
+On phones, tap **Columns** to edit the selection and swipe horizontally in the table to see additional fields. Web exports use browser memory, and SQLite exports store non-null values as text. Use the desktop edition for large exports, offline use, query cancellation or remote servers that restrict browser access.
 
 ## Download
 
@@ -45,7 +52,7 @@ Return to **Data** to restore visual filters. Applying visual filters replaces t
 - **Hugging Face** — Paste a public dataset URL, `owner/name` or `hf://datasets/owner/name/folder`. Search for a filename and use Shift or Ctrl/Command to select multiple files. The last file in alphabetical order is preselected. Private and gated repositories are unsupported.
 - **Example** — Open [OHLCV 1-minute market data](https://huggingface.co/datasets/DissidentAI/OHLCV-1m-PARQUET_1992_2026_MARKET_DATA), choose `ohlcv_2026-03.parquet`, then filter on `ticker` and `timestamp`. Use `>=` and `<` to select a date range. The session time zone is UTC.
 
-Remote reads use HTTP byte ranges against a fixed repository revision with a 64 MiB in-memory range cache. The status bar reports cumulative Parquet payload bytes read for the selection. Row groups, projected columns and filters determine how much is transferred. Sorting, large offsets, aggregation and exports may read the entire selection. Cancel interrupts a query, although a network request already in progress may take time to return.
+Desktop remote reads use HTTP byte ranges against a fixed repository revision with a 64 MiB in-memory range cache. The status bar reports cumulative Parquet payload bytes read for the selection. Row groups, projected columns and filters determine how much is transferred. Sorting, large offsets, aggregation and exports may read the entire selection. Cancel interrupts a query, although a network request already in progress may take time to return.
 
 The editor accepts one SELECT statement, including a WITH clause. Run only trusted SQL. DuckDB queries can access local files. For repeatable pagination and exports, use a deterministic ORDER BY with a unique tie breaker. SQLite exports convert dates, decimals and complex values to text.
 
@@ -76,7 +83,20 @@ python build.py
 
 Set `TEST_HUB=1` to include the optional live Hugging Face test. Build on each target OS. The build launches the bundled application offscreen and checks the first page before creating an archive in `packages/`.
 
-Built with [DuckDB](https://duckdb.org/), [Qt for Python](https://doc.qt.io/qtforpython-6/), [fsspec](https://filesystem-spec.readthedocs.io/) and [Requests](https://requests.readthedocs.io/).
+### Build the web edition
+
+Use Node.js 22 and serve the compiled files over HTTP.
+
+```sh
+cd web
+npm ci
+npm run build
+python -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+Visit [localhost:8000](http://127.0.0.1:8000/). The web workflow builds the static files on changes to `web/` and stages them on the `gh-pages` publishing branch.
+
+Built with [DuckDB](https://duckdb.org/), [Qt for Python](https://doc.qt.io/qtforpython-6/), [fsspec](https://filesystem-spec.readthedocs.io/), [Requests](https://requests.readthedocs.io/), [DuckDB-Wasm](https://github.com/duckdb/duckdb-wasm), [Lucide](https://lucide.dev/) and [sql.js](https://sql.js.org/).
 
 ## Support
 
