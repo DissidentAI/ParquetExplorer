@@ -91,7 +91,9 @@ dialog input:not([type=checkbox]){width:100%;margin:10px 0}
 dialog button{margin-left:auto}
 .formats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .formats button{width:100%}
-#choices{max-height:34vh;overflow:auto}
+.selection-tools{flex-wrap:wrap;justify-content:space-between;margin:2px 0 9px;color:var(--muted);font-size:13px}
+#select-files{margin:0;min-height:33px;font-size:13px}
+#choices{max-height:34vh;overflow:auto;margin-bottom:12px}
 #choices small{color:#4f627d}
 body[aria-busy=true]{cursor:progress}
 body[aria-busy=true] #status{color:var(--accent)}

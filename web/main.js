@@ -16,7 +16,8 @@ const el = (tag, text, cls) => {
 const ident = x => '"' + x.replaceAll('"','""') + '"';
 const literal = x => "'" + x.replaceAll("'","''") + "'";
 const fmt = n => Number(n).toLocaleString("en-US");
-const size = n => n < 1e6 ? (n/1e3).toFixed(1)+" KB" : (n/1e6).toFixed(1)+" MB";
+const size = n => n >= 1e9 ? (n/1e9).toFixed(1)+" GB" :
+  n < 1e6 ? (n/1e3).toFixed(1)+" KB" : (n/1e6).toFixed(1)+" MB";
 const BASE = "SELECT * FROM data", limit = 100;
 let db, conn, source, visual, page, order, mode = "data", filters = [], files = [], busy = false;
 
@@ -304,9 +305,19 @@ function selected() {
 }
 function count() {
   const items=selected();
+  const visible=$("choices").childElementCount;
+  const toggle=$("select-files");
+  toggle.disabled=visible===0;
+  toggle.textContent=visible && items.length===visible ? "Deselect all" :
+    $("find").value ? "Select all matches" : "Select all";
   $("total").textContent=items.length+" of "+files.length+" selected · "+size(items.reduce((sum,f)=>sum+f.size,0));
   $("use").disabled=items.length===0;
 }
+$("select-files").onclick=()=>{
+  const select=!!$("choices").querySelector("input:not(:checked)");
+  for (const box of $("choices").querySelectorAll("input")) box.checked=select;
+  count();
+};
 $("choices").onchange=count;
 $("find").oninput=choices;
 $("discover").onsubmit=e=>{

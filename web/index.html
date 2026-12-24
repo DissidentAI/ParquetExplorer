@@ -91,8 +91,11 @@
     </form>
     <section id="results" hidden>
       <input id="find" type="search" placeholder="Find a filename or folder…" aria-label="Find a file">
+      <div class="row selection-tools">
+        <button id="select-files" class="mint" type="button" aria-controls="choices">Select all</button>
+        <span id="total" role="status"></span>
+      </div>
       <div id="choices"></div>
-      <p id="total"></p>
       <button class="primary" id="use">Open selection</button>
     </section>
     <form method="dialog"><button>Close</button></form>
