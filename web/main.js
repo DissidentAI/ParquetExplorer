@@ -1,9 +1,9 @@
 import * as duck from "@duckdb/duckdb-wasm";
 import initSqlJs from "sql.js";
-import {createIcons, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
+import {createIcons, Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
         Table2, CodeXml, ListTree, Plus, ChevronLeft, ChevronRight} from "lucide";
 
-createIcons({icons:{FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
+createIcons({icons:{Coffee, FolderOpen, CloudDownload, ListFilter, MonitorDown, Download,
                    Table2, CodeXml, ListTree, Plus, ChevronLeft, ChevronRight}});
 
 const $ = id => document.getElementById(id);
