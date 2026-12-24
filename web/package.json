@@ -1,0 +1,12 @@
+{
+  "name": "parquetexplorer-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
+    "esbuild": "0.25.12",
+    "sql.js": "1.13.0",
+    "lucide": "0.468.0"
+  }
+}

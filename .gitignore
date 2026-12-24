@@ -6,3 +6,4 @@ dist/
 .DS_Store
 app.png
 packages/
+node_modules/
