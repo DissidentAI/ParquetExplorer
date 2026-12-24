@@ -7,7 +7,7 @@
   <meta name="description" content="Open Parquet files in your browser. Inspect columns, filter data, run SQL and export results locally.">
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js?v=02130edafa67"></script>
+  <script type="module" src="app.js?v=57880af32c47"></script>
 </head>
 <body>
   <aside>
@@ -34,7 +34,13 @@
       <span class="tag" id="origin">Demo</span><h1 id="title">Market sample</h1>
       <button id="export" class="primary"><i data-lucide="download"></i>Export</button>
     </header>
-    <div id="info">Preparing the in-browser SQL engine…</div>
+    <div class="row metadata">
+      <div id="info">Preparing the in-browser SQL engine…</div>
+      <div id="sharing" class="row" hidden>
+        <button id="copy-badge"><i data-lucide="copy"></i><span aria-live="polite">Copy badge Markdown</span></button>
+        <button id="share"><i data-lucide="share-2"></i><span aria-live="polite">Share</span></button>
+      </div>
+    </div>
     <nav class="row">
       <button id="data" aria-pressed="true"><i data-lucide="table-2"></i>Data</button>
       <button id="sql" aria-pressed="false"><i data-lucide="code-xml"></i>SQL editor</button>
@@ -64,6 +70,12 @@
       <button id="next" aria-label="Next page"><i data-lucide="chevron-right"></i></button>
     </footer>
   </main>
+  <dialog id="badge-fallback">
+    <h3>Copy badge Markdown</h3>
+    <p>Clipboard access is unavailable. Copy the selected Markdown for your dataset README.</p>
+    <textarea id="badge-text" readonly aria-label="Badge Markdown" rows="6"></textarea>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
   <dialog id="save">
     <h3>Export results</h3>
     <p>All matching rows are prepared in browser memory. Use the desktop app for large exports.</p>
