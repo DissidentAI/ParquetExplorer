@@ -121,6 +121,10 @@ Visit [localhost:8000](http://127.0.0.1:8000/). The web workflow builds the stat
 
 Built with [DuckDB](https://duckdb.org/), [Qt for Python](https://doc.qt.io/qtforpython-6/), [fsspec](https://filesystem-spec.readthedocs.io/), [Requests](https://requests.readthedocs.io/), [DuckDB-Wasm](https://github.com/duckdb/duckdb-wasm), [Lucide](https://lucide.dev/) and [sql.js](https://sql.js.org/).
 
+## License
+
+ParquetExplorer’s code is available under the [MIT License](LICENSE).
+
 ## Support
 
 If ParquetExplorer helped you explore a dataset, [buy me a coffee](https://gist.github.com/DissidentAI/13586888094ffe224583055533c2e876).
